@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nebula Drifter - Asteroid Belt</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #050510;
+            font-family: 'Segoe UI', sans-serif;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        .score { font-size: 24px; font-weight: bold; letter-spacing: 2px; }
+        .instructions { font-size: 14px; opacity: 0.7; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="score">STARDUST: <span id="scoreVal">0</span></div>
+        <div class="instructions">Arrows to Glide • Dodge the 🪨</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('scoreVal');
+
+        let score = 0;
+        let width, height;
+        let hitFlash = 0;
+        
+        const player = {
+            x: 0, y: 0, size: 35, vx: 0, vy: 0,
+            accel: 0.5, friction: 0.96, emoji: '🚀'
+        };
+
+        const stars = [];
+        const collectibles = [];
+        const asteroids = [];
+        const keys = {};
+
+        function init() {
+            resize();
+            player.x = width / 2;
+            player.y = height / 2;
+
+            for (let i = 0; i < 150; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    size: Math.random() * 2,
+                    speed: Math.random() * 0.5 + 0.1
+                });
+            }
+
+            for (let i = 0; i < 6; i++) spawnCollectible();
+            for (let i = 0; i < 5; i++) spawnAsteroid();
+
+            animate();
+        }
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+
+        function spawnCollectible() {
+            collectibles.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                emoji: ['✨', '💎', '🌟'][Math.floor(Math.random() * 3)],
+                rot: 0
+            });
+        }
+
+        function spawnAsteroid() {
+            // Spawn asteroids off-screen or far away
+            asteroids.push({
+                x: Math.random() * width,
+                y: Math.random() > 0.5 ? -50 : height + 50,
+                vx: (Math.random() - 0.5) * 3,
+                vy: (Math.random() - 0.5) * 3,
+                size: 30 + Math.random() * 20,
+                rot: 0,
+                rotSpd: (Math.random() - 0.5) * 0.1
+            });
+        }
+
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+        window.addEventListener('resize', resize);
+
+        function update() {
+            if (keys['ArrowUp']) player.vy -= player.accel;
+            if (keys['ArrowDown']) player.vy += player.accel;
+            if (keys['ArrowLeft']) player.vx -= player.accel;
+            if (keys['ArrowRight']) player.vx += player.accel;
+
+            player.vx *= player.friction;
+            player.vy *= player.friction;
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // Screen Wrap
+            if (player.x < -20) player.x = width + 20;
+            if (player.x > width + 20) player.x = -20;
+            if (player.y < -20) player.y = height + 20;
+            if (player.y > height + 20) player.y = -20;
+
+            if (hitFlash > 0) hitFlash -= 0.05;
+
+            // Update Asteroids
+            asteroids.forEach((a, i) => {
+                a.x += a.vx;
+                a.y += a.vy;
+                a.rot += a.rotSpd;
+
+                // Wrap asteroids too
+                if (a.x < -50) a.x = width + 50;
+                if (a.x > width + 50) a.x = -50;
+                if (a.y < -50) a.y = height + 50;
+                if (a.y > height + 50) a.y = -50;
+
+                // Collision with Player
+                let dx = player.x - a.x;
+                let dy = player.y - a.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < 40) {
+                    hitFlash = 1; // Trigger red flash
+                    score = Math.max(0, score - 5); // Lose points instead of Game Over
+                    scoreElement.innerText = score;
+                    // Bounce player away
+                    player.vx = dx * 0.5;
+                    player.vy = dy * 0.5;
+                }
+            });
+
+            // Update Collectibles
+            collectibles.forEach((c, index) => {
+                c.rot += 0.02;
+                let dx = player.x - c.x;
+                let dy = player.y - c.y;
+                if (Math.sqrt(dx*dx + dy*dy) < 40) {
+                    collectibles.splice(index, 1);
+                    score += 10;
+                    scoreElement.innerText = score;
+                    spawnCollectible();
+                }
+            });
+        }
+
+        function draw() {
+            // Background with Hit Flash effect
+            ctx.fillStyle = hitFlash > 0 ? `rgba(80, 0, 0, ${hitFlash})` : '#050510';
+            ctx.fillRect(0, 0, width, height);
+
+            // Draw Stars
+            ctx.fillStyle = "white";
+            stars.forEach(s => {
+                ctx.globalAlpha = s.speed;
+                ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Asteroids
+            ctx.font = '40px serif';
+            asteroids.forEach(a => {
+                ctx.save();
+                ctx.translate(a.x, a.y);
+                ctx.rotate(a.rot);
+                ctx.fillText('🪨', 0, 15);
+                ctx.restore();
+            });
+
+            // Draw Collectibles
+            ctx.font = '25px serif';
+            collectibles.forEach(c => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.rot);
+                ctx.fillText(c.emoji, 0, 0);
+                ctx.restore();
+            });
+
+            // Draw Player
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.vx * 0.06);
+            ctx.font = '40px serif';
+            ctx.fillText(player.emoji, 0, 15);
+            ctx.restore();
+        }
+
+        function animate() {
+            update();
+            draw();
+            requestAnimationFrame(animate);
+        }
+
+        init();
+    </script>
+</body>
+</html>
